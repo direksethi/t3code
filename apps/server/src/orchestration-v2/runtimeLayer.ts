@@ -59,6 +59,7 @@ import * as ResourceCleanupService from "./ResourceCleanupService.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
 import * as AgentPullRequestEnds from "./AgentPullRequestEnds.ts";
 import * as RuntimeRequestService from "./RuntimeRequestService.ts";
+import * as ThreadContextUsageReader from "./ThreadContextUsageReader.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as ProcessRunner from "../processRunner.ts";
@@ -396,6 +397,10 @@ const layerMcpAppRequestsProvided = McpAppRequests.layer.pipe(
   ),
 );
 
+const layerThreadContextUsageReaderProvided = ThreadContextUsageReader.layer.pipe(
+  Layer.provide(Layer.merge(layerThreadManagementProvided, layerProviderSessionManagerProvided)),
+);
+
 const layerMcpSignInProvided = McpSignIn.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
@@ -417,6 +422,7 @@ export const layerCore = Layer.mergeAll(
   BackgroundCompactionService.layer,
   layerOrchestratorProvided,
   layerMcpAppRequestsProvided,
+  layerThreadContextUsageReaderProvided,
   layerMcpSignInProvided,
   layerThreadManagementProvided,
   layerEffectWorkerProvided,

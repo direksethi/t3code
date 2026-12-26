@@ -42,6 +42,7 @@ import {
   ProviderUserInputAnswers,
   RuntimeMode,
 } from "@t3tools/contracts/providerPolicy";
+import type { ThreadContextUsage } from "@t3tools/contracts/threadContextUsage";
 import type { ServerProviderAuth } from "@t3tools/contracts/server";
 import type { AgentFeedbackMode } from "@t3tools/contracts/settings";
 import * as Context from "effect/Context";
@@ -962,6 +963,10 @@ export interface ProviderAdapterSessionRuntime {
     modelSelection: ModelSelection,
     cwd?: string | null,
   ) => number | undefined;
+  /** What fills the thread's context window now. Must not call the model or start a turn. */
+  readonly readContextUsage?: (
+    providerThread: OrchestrationV2ProviderThread,
+  ) => Effect.Effect<ThreadContextUsage, ProviderAdapterError>;
   readonly canReuseContextUsage?: (previous: ModelSelection, next: ModelSelection) => boolean;
   /**
    * False when the native session no longer holds a cancelled turn's request. Set only by

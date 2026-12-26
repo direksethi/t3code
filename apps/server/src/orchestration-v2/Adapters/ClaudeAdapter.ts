@@ -212,6 +212,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
 import * as McpGateway from "../../mcp/McpGateway.ts";
+import { claudeContextUsage } from "./ClaudeContextUsage.ts";
 import { prepareClaudeStdio } from "./ClaudeStdio.ts";
 import { snapshotMcpApp } from "../../mcpApps/McpAppSnapshot.ts";
 import {
@@ -2345,6 +2346,12 @@ export const makeClaudeQueryRunner = (
 
       const failedStdio = () =>
         Array.from(routes?.values() ?? []).flatMap((route) => (route.failed() ? [route.name] : []));
+      // The summary answers from the last response and local estimates, without API calls.
+      const contextUsage = Effect.tryPromise({
+        try: () => queryRuntime.getContextUsage({ detail: "summary" }),
+        catch: (cause) => queryRunnerError(cause, "getContextUsage"),
+      });
+
       return {
         ...(stdio && { failedStdio, lostStdioRoute: stdio.lostStdioRoute }),
         retriedMcpServers: background.map(([name]) => name),
@@ -2638,11 +2645,8 @@ export const makeClaudeQueryRunner = (
             Effect.orElseSucceed(() => false),
           ),
         ),
-        // The summary answers from the last response and local estimates, without API calls.
-        autoCompactThreshold: Effect.tryPromise({
-          try: () => queryRuntime.getContextUsage({ detail: "summary" }),
-          catch: (cause) => queryRunnerError(cause, "getContextUsage"),
-        }).pipe(
+        contextUsage,
+        autoCompactThreshold: contextUsage.pipe(
           Effect.map((usage) =>
             usage.isAutoCompactEnabled ? usage.autoCompactThreshold : undefined,
           ),
@@ -19188,6 +19192,27 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               message: { ...turnInput.message, text: "/compact" },
             }),
           compactionRequiresUnpinnedHead: true,
+          readContextUsage: Effect.fn("ClaudeAdapter.readContextUsage")(function* (providerThread) {
+            const { query } = yield* liveQueryForThread(providerThread);
+            if (query.contextUsage === undefined) {
+              return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+                driver: CLAUDE_PROVIDER,
+                detail: "This Claude session does not report its context usage.",
+              });
+            }
+            return claudeContextUsage(
+              yield* query.contextUsage.pipe(
+                Effect.mapError(
+                  (cause) =>
+                    new ProviderAdapter.ProviderAdapterProtocolError({
+                      driver: CLAUDE_PROVIDER,
+                      detail: "Failed to read Claude's context usage.",
+                      cause,
+                    }),
+                ),
+              ),
+            );
+          }),
           prepareCompaction,
           applyPreparedCompaction,
           discardPreparedCompaction,
